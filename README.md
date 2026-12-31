@@ -1,3 +1,7 @@
+> [!WARNING]
+> **Personal test branch. Not road-tested. It changes when the car brakes.**
+> This is [mvl-boston/openpilot](https://github.com/mvl-boston/openpilot) `sp-honda-dev-202608` with one change for the 2025 Honda CR-V hybrid: light regen is used before the brakes. The change is in [bschwenks/opendbc](https://github.com/bschwenks/opendbc/tree/crv-regen). Use at your own risk, and stay ready to brake.
+
 ![](https://user-images.githubusercontent.com/47793918/233812617-beab2e71-57b9-479e-8bff-c3931347ca40.png)
 
 ## 🌞 What is sunnypilot?
