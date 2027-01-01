@@ -8,6 +8,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.accel_boost import AccelBoost
+from openpilot.selfdrive.controls.lib.crv_tweaks import HillHold, StopGap
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.longitudinal_mpc_lib.long_mpc import LongitudinalMpc, LongitudinalPlanSource
@@ -50,6 +51,9 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     self.dt = dt
     self.accel_boost = AccelBoost()
     self.curve_speed = CurveSpeed(dt)
+    self.crv_tweaks = CP.carFingerprint == 'HONDA_CRV_6G' and CP.openpilotLongitudinalControl
+    self.hill_hold = HillHold(dt)
+    self.stop_gap = StopGap(dt)
 
     self.v_desired_filter = FirstOrderFilter(init_v, 2.0, self.dt)
     self.a_cruise = init_a
@@ -86,6 +90,8 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
       self.a_cruise = self.output_a_target
       self.accel_boost.reset()
       self.curve_speed.reset()
+      self.hill_hold.reset()
+      self.stop_gap.reset()
 
     # Prevent divergence, smooth in current v_ego
     self.v_desired_filter.x = max(0.0, self.v_desired_filter.update(v_ego))
@@ -130,6 +136,14 @@ class LongitudinalPlanner(LongitudinalPlannerSP):
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 
     output_a_target_e2e = self.accel_boost.update(sm, output_a_target_e2e, curve_offset)
+
+    if self.crv_tweaks and not reset_state:
+      output_a_target_e2e = self.hill_hold.update(sm, output_a_target_e2e, sm['modelV2'].action.desiredAcceleration, curve_offset)
+      self.stop_gap.update(sm)
+      if self.stop_gap.active:
+        output_a_target_mpc = self.stop_gap.limit(output_a_target_mpc)
+        output_a_target_e2e = self.stop_gap.limit(output_a_target_e2e)
+        output_should_stop_mpc = output_should_stop_e2e = False  # still rolling: the normal stop takes over at the target
 
     candidates = [(output_a_target_mpc, self.mpc.source, output_should_stop_mpc),
                   (self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
